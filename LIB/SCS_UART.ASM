@@ -130,6 +130,7 @@
         global    wPeriodoRece  ;; FFFF - periodo Recessivo [write timer]
         global    rBufferIdxW
         global    optionW
+        global    errorW
         global    optionR
         global    stream_timeout
 ; ---------------------------------------------------------------------------------
@@ -183,6 +184,7 @@ optionW          res 1;
  #define      W_EXIT       5
  #define      W_EOB        6
  #define      W_END        7
+errorW          res 1;
 
 optionR          res 1;
  #define      R_EOB        0
@@ -844,7 +846,7 @@ wByteLoop
 
 ;; 4.6 anti collisione: se SCS_INPUT vale 1 terminare in errore (gia' dominante prima di inizio bit)
         btfsc   SCS_INPUT
-          bra   wCollisionError
+          bra   wCollisionError_1
 
 #ifdef  SYNCHWOUT
         btfsc   SCS_INPUT
@@ -1021,7 +1023,7 @@ wWaitLoopStart
 		movlb   HIGH(rByte)            ;// PER INDIRIZZARE DATA BANK
 ;; 4.6 anti collisione: se SCS_INPUT vale 1 terminare in errore
         btfsc   SCS_INPUT
-          bra   wCollisionError		   ; il bus ora è dominante - qualcun altro sta scrivendo <<<<<<<<<<<<<<<<<<<<
+          bra   wCollisionError_2		   ; il bus ora è dominante - qualcun altro sta scrivendo <<<<<<<<<<<<<<<<<<<<
 
 wWaitLoop
 #ifdef  SYNCHWOUT
@@ -1038,11 +1040,11 @@ wWaitLoop
 
 ;; 4.6 anti collisione: se SCS_INPUT vale 1 terminare in errore
         btfsc   SCS_INPUT
-          bra   wCollisionError		   ; il bus ora è dominante - qualcun altro sta scrivendo
+          bra   wCollisionError_3		   ; il bus ora è dominante - qualcun altro sta scrivendo
 
 ;; 4.6 anti collisione: se SCS_INPUT vale 1 terminare in errore
 		btfsc	SCS_INTERRUPT_IF
-          bra   wCollisionError		   ; il bus ora è dominante - qualcun altro sta scrivendo
+          bra   wCollisionError_4		   ; il bus ora è dominante - qualcun altro sta scrivendo
 
 #ifdef  SYNCHWOUT
         btfsc   SCS_INPUT
@@ -1068,8 +1070,21 @@ wNoCollision
         movlw   0x00
         bra     Restore_Context
 
+wCollisionError_1
+		movlw   1
+		bra     wCollisionError
+wCollisionError_2
+		movlw   2
+		bra     wCollisionError
+wCollisionError_3
+		movlw   3
+		bra     wCollisionError
+wCollisionError_4
+		movlw   4
+;		bra     wCollisionError
 ;; 4.6 anti collisione
 wCollisionError
+		movwf   errorW
         bsf		optionW,W_ERROR        ; <========================================================
         bsf     optionW,W_END 
         movlw   0xFF

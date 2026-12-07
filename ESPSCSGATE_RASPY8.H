@@ -30,7 +30,7 @@
 #if (HW == 20201220)
   #define INIT_TRISA  (0b00000001) //
   #define INIT_TRISB  (0b10010110) // 
-  #define INIT_TRISC  (0b10100101) //
+  #define INIT_TRISC  (0b11100101) //
   #define LED_SYS      LATBbits.LATB5
   #define BAUD_RATE         7      // 115200 baud
   #define INIT_PORTC  (0b01000000) //
@@ -39,9 +39,10 @@
 //  #define USE_UART2    // per colloquio con USB
 //===============================================================================
 #endif
-
   #define INIT_PORTA  (0b00000000) //
   #define INIT_PORTB  (0b01000000) //
+
+  #define SYNCB        LATBbits.LATB6
 
 #warning HW
 

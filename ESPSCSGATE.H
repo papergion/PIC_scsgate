@@ -42,10 +42,9 @@ ricalcolati per alimentatore knx
 ;                                +--------------------+
 ; -------------------------------------------------------------------------*/
 
-#if (HW == 160318)
   #define INIT_TRISA  (0b10001000) //
   #define INIT_TRISB  (0b10010010) // 
-  #define INIT_TRISC  (0b10100011) //
+  #define INIT_TRISC  (0b11100011) //
   #define LED_SYS      LATAbits.LATA1
   #define BAUD_RATE         7      // 115200 baud
   #define INIT_PORTC  (0b01000000) //
@@ -53,10 +52,9 @@ ricalcolati per alimentatore knx
   #define USE_UART1    // per colloquio con ESP
 //  #define USE_UART2    // per colloquio con USB
 // ===================================================================================
-#endif
-
   #define INIT_PORTA  (0b00000000) //
   #define INIT_PORTB  (0b01000000) //
+  #define SYNCB        LATBbits.LATB6
 
 #warning HW
 

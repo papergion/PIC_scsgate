@@ -6,8 +6,10 @@
 //#define VERSION1 "545" // very slow speed for arduino - very high speed mode (@^) - high speed mode (@')
 //#define VERSION1 "55" 	// enhanced test mode
 //#define VERSION1 "57" 	// @qH : help for http page
-#define VERSION1 "58" 	// auto-ack per devtype 0x80, 0x81
-// ----------------------------------------------------
+//#define VERSION1 "58" 	// auto-ack per devtype 0x80, 0x81
+//#define VERSION1 "59" 	// anti-reset - disabilita mclr - necessaria riprogrammazione con pickit
+#define VERSION1 "60" 	// nuova opzione @j per abilitazione log di default - abilitazione uart1 immediata
+// -------------------------------------------------------------------------------------------------------
 
 #ifdef _ESP8285
 #define VERSION0  "SCS 85."
@@ -205,13 +207,19 @@ unsigned char PIC_START = 0xA7;  // §
     #pragma config PLLCFG=ON   // PLL ON
     #pragma config IESO=OFF    // oscillator switch disabled
     #pragma config PWRTEN=ON
-    #pragma config BOREN=OFF
+
+//    #pragma config BOREN=OFF
+    #pragma config BOREN=SBORDIS
+    #pragma config BORV=2
+//    #pragma config MCLRE=ON     // mclr abilitato per test
+    #pragma config MCLRE=OFF    // mclr disabilitato per il reset
+    #pragma config STVREN=ON
+
     #pragma config FCMEN=OFF   // fail safe monitor disabled
     #pragma config WDTEN=SWDTDIS// WATCHDOG ENABLED
     #pragma config WDTPS=1024   // WATCHDOG PRESCALER  4ms x 1024
     #pragma config CANMX=PORTB  // can su portB2-B3
     #pragma config MSSPMSK=MSK7 // can mask a 7 bit
-    #pragma config MCLRE=ON
     #pragma config XINST=OFF
 
     #pragma config CP0=ON
@@ -324,7 +332,11 @@ static BYTE         TappaPublishTicks;
 static BYTE         EEaddress;
 static BYTE         uartRc;
 static BYTE         pMode;
+#if defined(USE_UART2)
 static BYTE         uart_in_use = 2;
+#else
+static BYTE         uart_in_use = 1;
+#endif
 #if (defined(USE_UART1) && defined(USE_UART2))
 //          UART2: icsp          UART1: esp8266
 // echo=0 : l'output di knxgate viene inviato all'uart che ha fornito l'ultimo input in ordine di tempo
@@ -412,8 +424,8 @@ BYTE	prevScsTestLen = 0;
 // ===================================================================================
     enum _SM_MODO
     {
-        SM_MODO_UDP,
-        SM_MODO_INTERNO
+        SM_MODO_UDP,        // @
+        SM_MODO_INTERNO     // §
     }   sm_modo   = SM_MODO_UDP;
 // ===================================================================================
 BYTE    writeLength;            //    [1-F] data length
@@ -444,6 +456,7 @@ typedef union _SCS_OPTIONS {
 			BYTE	    tapparelle_pct; // 0=no   1=raccogli i dati   2=consolida   3=work   9=ripulisci
 			BYTE		domotic_options;// 
 			BYTE		my_busid;// 
+			BYTE		default_log;    // 'j' = default iniziale log & no_answer (k) 
         };
   unsigned char data[16];
 } SCS_OPTIONS;
@@ -652,6 +665,7 @@ ROM char crlf[] =
 static void InitializeBoard(void)
 {
     int  j;
+    char dummy;
 
     for (j = 0; j < 3; j++)   DelayMs(100);   // startup delay 1 sec
 
@@ -742,6 +756,7 @@ static void InitializeBoard(void)
     // -----------------------------------------------------------------------------------
     // I/O  UART1  from/to ESP - configuration is 115200, 8, N, 1.
     // -----------------------------------------------------------------------------------
+/*
 #if defined(USE_UART1)
     RCSTA1bits.SPEN = 1;
     BAUDCON1 = 0b00001000; // 16 bit baud gen
@@ -760,9 +775,31 @@ static void InitializeBoard(void)
 	PIR1bits.RC1IF = 0;
 #endif
     // -----------------------------------------------------------------------------------
+*/
+	
+#if defined(USE_UART1)
+    BAUDCON1 = 0b00001000; // 16 bit baud gen
+    SPBRGH1  = baud_value[0][BAUD_RATE];
+    SPBRG1   = baud_value[1][BAUD_RATE];
+    TXSTA1   = 0b00100110; // TXEN = 1, BRGH = 1, Async
 
-	
-	
+    // Accendi la periferica EUSART solo alla fine in un colpo solo
+    RCSTA1   = 0b10010000; // SPEN = 1, CREN = 1
+
+    // Pulizia flag e abilitazione interrupt
+    dummy = RCREG1; // Svuota eventuale spazzatura nel FIFO RX
+    PIR1bits.RC1IF = 0;
+  #ifdef UART1_INTERRUPT
+    IPR1bits.RC1IP = 0;
+    PIE1bits.RC1IE = 1;
+    INTCONbits.PEIE = 1;
+  #endif
+    DelayMs(3); // Bastano 100 us, 1 ms garantisce che l'ESP sincronizzi lo stato Idle
+#endif
+
+#ifdef SYNCB
+    SYNCB = 1;
+#endif
 	
     // -----------------------------------------------------------------------------------
     RCONbits.IPEN = 1;      // interrupt priority enabled
@@ -775,8 +812,8 @@ static void InitializeBoard(void)
     CM1CON = 0;
 //  CM1CONbits.EVPOL = 0b10; // interrupt on falling edge  (INPUT RISING)
     CM1CONbits.EVPOL = 0b01; // interrupt on rising  edge  (INPUT FALLING)
-    CM1CONbits.CON   = 1;    // comparator ON
-    CM1CONbits.CREF  = 0;    // non inverting input connected to C1INA (RB0)
+//    CM1CONbits.CON   = 1;    // comparator ON
+//    CM1CONbits.CREF  = 0;    // non inverting input connected to C1INA (RB0)
     PIR4bits.CMP1IF  = 0;    // clear interrupt
     PIE4bits.CMP1IE  = 0;    // no    interrupt
     IPR4bits.CMP1IP  = 1;    // high-priority interrupt
@@ -784,6 +821,7 @@ static void InitializeBoard(void)
     CM1CONbits.CREF  = 1;    // non inverting input connected to internal cVref
     CVRCON = 0b10000000;     // Vref gen enabled, internal only, Vdd-Vss
     CVRCONbits.CVR = opt.Vref;      // ref value from 0 to 31 - ogni step 5/31 = 0,15Volt
+    CM1CONbits.CON  = 1;    // comparator ON
 //#endif
 
 #if defined(USE_J1)
@@ -916,7 +954,9 @@ void eepromInit(void)
 		opt.stream_timeout = 191;
 		opt.eeVersion = EEPROM_VER;
         opt.tapparelle_pct = 0;
-		Write_config(0); // scrive davvero
+        opt.my_busid = 0;
+        opt.default_log = 0;
+        Write_config(0); // scrive davvero
 		DelayMs(10);
 
 		m = 0;
@@ -943,6 +983,33 @@ void eepromInit(void)
 //		Reset();
 
 }
+/*
+// ===================================================================================
+typedef union _SCS_OPTIONS {
+  struct {
+			BYTE		eeVersion;              //    versione eeprom
+			BYTE		opzioneModo;            //    [A|X] : modo ascii | hex
+			BYTE		opzioneFiltro;          //    [0-7] : filtro - 8=ignora check"
+			BYTE		Vref;
+			BYTE		EfilterByte_A;	//v 4.2  HB: 0000=byte filter off    0001=byte filter include    byte 0010=filter exclude
+										//v 4.2  HB  0100=exclude ack        1000=exclude equal tlgrm
+										//v 4.2  LB: byte nr su cui filtrare (1-F) - comparato con rByteCount (0=filteroff)
+			BYTE		EfilterValue_A;	//v 4.2  valore byte di filtro   (0-FF)
+			BYTE		EfilterByte_B;	//v 4.4  HB: 0000=byte filter off    0001=byte filter include    byte 0010=filter exclude
+										//v 4.4  LB: byte nr su cui filtrare (1-F) - comparato con rByteCount (0=filteroff)
+			BYTE		EfilterValue_B;	//v 4.4  valore byte di filtro   (0-FF)
+			BYTE_VAL	abbrevia;		// setup comandi brevi 00=FF:no  0x01:lettura    0x02:scrittura    0x03:tutto
+			BYTE		stream_timeout;	// stream timeout (complemento a 255 dei uS/4 ti timeout di stream
+			BYTE	    tapparelle_pct; // 0=no   1=raccogli i dati   2=consolida   3=work   9=ripulisci
+			BYTE		domotic_options;// 
+			BYTE		my_busid;// 
+			BYTE		default_log;    // 'j' = default iniziale log & no_answer (k) 
+        };
+  unsigned char data[16];
+} SCS_OPTIONS;
+// ===================================================================================
+
+*/
 //--------------------------------------------------------------------
 void InterruptHandlerHigh (void);
 //--------------------------------------------------------------------
@@ -1300,7 +1367,8 @@ void LongHelp(void) // 'h'
 	itoa((int)opt.Vref,RS_Out_Buffer);
 	putsUSBwait(RS_Out_Buffer);
 
-	putrsUSBwait("\r\n---> modo...: A");
+	putrsUSBwait("\r\n---> modo...: ");
+    putcUSBwait(opt.opzioneModo);
 	putrsUSBwait("\r\n---> filtro : ");
 	putcUSBwait('0'+opt.opzioneFiltro);
 
@@ -1344,6 +1412,48 @@ void LongHelp(void) // 'h'
 		putrsUSBwait("\r\n---> extended frames - bus id: ");
 		putcUSBwait(btohexa_low(opt.my_busid));
 	}
+
+    if (opt.default_log == 'j')
+	{
+		putrsUSBwait("\r\n---> default LOG with no ack");
+	}
+
+	putrsUSBwait("\r\n---> stato attuale: ");
+    switch (sm_stato)
+    {
+    case SM_HOME:
+    	putrsUSBwait("SM_HOME");
+        break;
+    case SM_READ_WAIT:
+    	putrsUSBwait("SM_READ_WAIT");
+        break;
+    case SM_LOG_WAIT:
+    	putrsUSBwait("SM_LOG_WAIT");
+        break;
+    case SM_ECHO_ON:
+    	putrsUSBwait("SM_ECHO_ON");
+        break;
+    case SM_TEST_MODE:
+    case SM_TEST_W_MODE:
+    	putrsUSBwait("SM_TEST");
+        break;
+    default:
+    	putrsUSBwait("?");
+        break;
+    }
+
+    switch (sm_modo)
+    {
+    case SM_MODO_UDP:
+    	putrsUSBwait(" - modo UDP");
+        break;
+    case SM_MODO_INTERNO:
+    	putrsUSBwait(" - modo INTERNO");
+        break;
+    default:
+    	putrsUSBwait(" - modo ?");
+        break;
+    }
 
 	putrsUSBwait("\r\n---> stream timeout: ");
 	itoa((int)opt.stream_timeout,RS_Out_Buffer);
@@ -1400,6 +1510,9 @@ void LongHelp(void) // 'h'
 	putrsUSBwait("\r\n---> pic   RCON: ");
 	putbinUSBwait(RCON);
 	RCON |= 0x1F;
+
+	putrsUSBwait("\r\n---> pic STKPTR: ");
+	putbinUSBwait(STKPTR);
 
 #if defined(_ESP8285) || defined(_ESP8266)
 	putrsUSBwait("\r\nESP restart counter: "); // esp8266  esp8285
@@ -2124,6 +2237,30 @@ void InputMapping(void)
 //                            putcUSBwait('E');
                           sm_command = SM_WAIT_HEADER;
                           break;
+
+                     case 'j':       // default permanente: log, avoid_answer 'k'
+						  ee_avoid_answer = 1;
+                          if (opt.default_log != 'j')
+                          {
+                              opt.default_log = 'j';
+	    					  Write_config(0);
+                          }
+                          sm_stato = SM_LOG_WAIT;
+                          sm_command = SM_WAIT_HEADER;
+                          break;
+
+                     case 'J':       // rimuove default permanente: log, avoid_answer 'k'
+						  ee_avoid_answer = 0;
+  						  putcUSBwait('k');
+                          if (opt.default_log == 'j')
+                          {
+                              opt.default_log = 0;
+	    					  Write_config(0);
+                          }
+//                          sm_stato = SM_LOG_WAIT;
+                          sm_command = SM_WAIT_HEADER;
+                          break;
+
                      case 'c':       // clear stato x test
 //                        if  (opt.opzioneModo == 'A')
                           {
@@ -4361,6 +4498,9 @@ BYTE c;
 // ==========================write USB via USART=====================================
 void putcUSBwait (BYTE data)
 {
+#ifdef SYNCB
+    SYNCB = 0;
+#endif
 
 // echo=0 : l'output di knxgate viene inviato all'uart che ha fornito l'ultimo input in ordine di tempo
 // echo=1 : l'output di knxgate viene inviato ad entrambe le uart indipendentemente dall'input
@@ -4398,6 +4538,9 @@ void putcUSBwait (BYTE data)
 #ifdef	UART1_CALL
 	inUART();
 #endif
+#endif
+#ifdef SYNCB
+    SYNCB = 1;
 #endif
 }
 // ==========================write USB via USART=====================================
@@ -4569,6 +4712,13 @@ void main(void)
 	else
 		Read_tapparelle();
 
+    if (opt.default_log == 'j')
+    {
+	  ee_avoid_answer = 1;
+      sm_stato = SM_LOG_WAIT;
+      sm_modo = SM_MODO_INTERNO;
+    }
+
 	if (maxtapp > MAXTAPP) maxtapp = 0;
 	if (opt.tapparelle_pct > 9) opt.tapparelle_pct = 0;
 
@@ -4636,7 +4786,7 @@ void main(void)
 		Write_config(0);
 	}
     uSpikes = 0;
-    putcUSBwait(0xF0);
+    putcUSBwait(0xF0); // probabilmente verrà perso perche la uart e appena stata inizializzata 
     while(1)
     {
 // ===================================================================================
@@ -4867,7 +5017,7 @@ void DisplayLastRxBuffers(void)
 		if (n >= SCSBUFMAX) n = 0;
 		m = 0;					// m = output pointer
         b = scsMessageRx[n][0];	// b = msg length
-		if (b > 0)
+		if ((b > 0) && (b<SCSBUFLEN))
 		{
 			b++;
 			RS_Out_Buffer[0] = 0;
