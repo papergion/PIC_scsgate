@@ -5,7 +5,7 @@ Firmware per microcontrollori **Microchip PIC18F26K80** progettato per fungere d
 Progettato per operare su schede interfacciate al bus tramite **optoisolatori (isolamento galvanico)** o moduli Wi-Fi, il firmware gestisce a livello hardware le temporizzazioni critiche, la decodifica, il filtraggio e l'anticollisione del protocollo SCS.
 
 ## Connessioni
-La scheda è usata anche nel progetto (non mio) "Open Web Gateway"  che trovate in questo progetto: 
+La scheda è usata anche nel progetto (non mio) "Open Own Gateway"  che trovate in questo progetto: 
 https://githib.com/vincyt28t/OpenOwnGateway   che emula OpenWebNet.
 
 ## Caratteristiche principali
